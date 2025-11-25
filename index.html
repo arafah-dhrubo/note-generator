@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scrum Note Generator</title>
+<style>
+body { font-family: Arial, sans-serif; margin:0; padding:20px; background:#f7f7f7; }
+h2 { text-align:center; }
+.container { display:flex; flex-wrap:wrap; gap:20px; }
+.form-container, .output-container { flex:1 1 400px; background:#fff; padding:20px; border:1px solid #ccc; min-width:300px; box-sizing:border-box;}
+label, h3 { display:block; margin-top:10px; font-weight:bold;}
+input, textarea, select, button { width:100%; padding:5px; margin-top:3px; box-sizing:border-box; }
+.remove-btn { margin-top:5px; background:#ff4d4d; color:white; border:none; cursor:pointer; }
+button { margin-top:10px; font-size:16px; cursor:pointer;}
+#output { white-space: pre-wrap; min-height:200px; background:#f9f9f9; padding:10px; border:1px solid #ccc; }
+</style>
+</head>
+<body>
+
+<h2>📝 Scrum Note Generator</h2>
+
+<div class="container">
+  <div class="form-container">
+    <form id="scrumForm">
+      <label for="date">📅 Date:</label>
+      <input type="date" id="date">
+
+      <label for="session">⏰ Session:</label>
+      <select id="session">
+        <option value="First Hour">First Hour</option>
+        <option value="Last Hour">Last Hour</option>
+      </select>
+
+      <label>Select Team Member:</label>
+      <select id="teamSelect">
+        <option value="">-- Select a name --</option>
+        <option value="Dhrubo">Dhrubo</option>
+        <option value="Mahir">Mahir</option>
+        <option value="Sara">Sara</option>
+        <option value="Ali">Ali</option>
+      </select>
+      <button type="button" onclick="addMemberSection()">➕ Add Section</button>
+
+      <div id="sectionsContainer"></div>
+
+      <div class="save-load" style="margin-top:10px;">
+        <button type="button" onclick="saveNote()">💾 Save Note</button>
+        <button type="button" onclick="loadLastNote()">📂 Load Last Note</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="output-container">
+    <h3>📄 Generated Note</h3>
+    <div id="output"></div>
+    <button type="button" onclick="copyToClipboard()">📋 Copy to Clipboard</button>
+  </div>
+</div>
+
+<script>
+document.getElementById('date').valueAsDate = new Date();
+let addedMembers = [];
+
+// Add member section
+function addMemberSection() {
+  const select = document.getElementById('teamSelect');
+  const name = select.value.trim();
+  if (!name) { alert('Please select a name first!'); return; }
+
+  // Normalize for duplicate check
+  const lowerNames = addedMembers.map(n => n.trim().toLowerCase());
+  if (lowerNames.includes(name.toLowerCase())) {
+    alert(`${name} section is already added.`); 
+    return; 
+  }
+
+  addedMembers.push(name);
+
+  const container = document.getElementById('sectionsContainer');
+  const section = document.createElement('div');
+  section.id = `section-${name}`;
+  section.innerHTML = `
+    <h3>${name}</h3>
+    <button class="remove-btn" onclick="removeMemberSection('${name}')">Remove Section</button>
+    <label>📝 Tasks:</label>
+    <textarea rows="3" placeholder="Write what you did..."></textarea>
+    <label>🚀 Next Steps:</label>
+    <textarea rows="2" placeholder="Write what you will do next..."></textarea>
+    <hr>
+  `;
+  container.appendChild(section);
+
+  // Add input listener
+  const inputs = section.querySelectorAll('textarea');
+  inputs.forEach(input => input.addEventListener('input', generateNote));
+
+  // Reset select so same name can be re-added after removal
+  select.value = "";
+
+  generateNote();
+}
+
+// Remove member section
+function removeMemberSection(name) {
+  const section = document.getElementById(`section-${name}`);
+  if (!section) return;
+  section.remove();
+
+  // Remove member from array (normalize)
+  addedMembers = addedMembers.filter(n => n.trim().toLowerCase() !== name.trim().toLowerCase());
+
+  generateNote();
+}
+
+// Generate note with numbering
+function generateNote() {
+  const date = document.getElementById('date').value;
+  const session = document.getElementById('session').value;
+  if (addedMembers.length === 0) { document.getElementById('output').textContent = ''; return; }
+
+  let note = `📅 Date: ${date}  ⏰ Session: ${session}\n\n`;
+
+  addedMembers.forEach((name,index)=>{
+    const section = document.getElementById(`section-${name}`);
+    const tasks = Array.from(section.querySelectorAll('textarea')[0].value.split('\n')).filter(t=>t.trim()!=='');
+    const next = Array.from(section.querySelectorAll('textarea')[1].value.split('\n')).filter(t=>t.trim()!=='');
+    
+    note += `👤 ${name}:\n`;
+    note += `📝 Tasks:\n`;
+    if(tasks.length===0) note += "- No tasks added\n";
+    else tasks.forEach((t,i)=>note+=`${i+1}. ${t}\n`);
+
+    note += `🚀 Next Steps:\n`;
+    if(next.length===0) note += "- None\n";
+    else next.forEach((n,i)=>note+=`${i+1}. ${n}\n`);
+
+    if(index !== addedMembers.length-1) note+="----------------------------------------\n";
+  });
+
+  document.getElementById('output').textContent = note;
+}
+
+// Auto generate note name
+function getNoteName() {
+  const date = document.getElementById('date').value;
+  const session = document.getElementById('session').value.replace(' ','_');
+  return `scrum_note_${date}_${session}`;
+}
+
+// Save note
+function saveNote() {
+  const note = document.getElementById('output').textContent;
+  if(!note){ alert('Nothing to save!'); return; }
+  const key = getNoteName();
+  localStorage.setItem(key, note);
+  alert(`Saved as "${key}"`);
+}
+
+// Load last note
+function loadLastNote() {
+  const key = getNoteName();
+  const note = localStorage.getItem(key);
+  if(!note){ alert('No saved note found for this session!'); return; }
+  document.getElementById('output').textContent = note;
+}
+
+// Copy to clipboard
+function copyToClipboard() {
+  const output = document.getElementById('output').textContent;
+  if (!output) { alert('No note to copy!'); return; }
+  navigator.clipboard.writeText(output).then(()=>alert('Copied to clipboard!'));
+}
+
+// Realtime update
+document.getElementById('date').addEventListener('input', generateNote);
+document.getElementById('session').addEventListener('change', generateNote);
+</script>
+
+</body>
+</html>
